@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using System.Collections;
 using System;
 using System.IO;
@@ -21,6 +21,7 @@ public class AnimatedSequence : AnimatedBehaviour
 
     public bool PlayRaw = false;
     public string RawFileName;
+    public SequencesRawData rawDataAsset;
     public List<int> actionFrames = new List<int>();
 
     public bool UseFPS = true;
@@ -33,8 +34,10 @@ public class AnimatedSequence : AnimatedBehaviour
     MemoryStream ms = null;
     BinaryReader reader = null;
     int currentRawIndex = -1;
-    [SerializeField]
-    ActionOnFrame onActionFrameEvent;
+    [SerializeField] ActionOnFrame onActionFrameEvent;
+
+    RawDataInfo[] rawDataInfo;
+
     public ActionOnFrame OnActionFrameEvent
     {
         get 
@@ -88,33 +91,122 @@ public class AnimatedSequence : AnimatedBehaviour
 
     public void InitRawData(bool force = false)
     {
-        if (rawData == null || force)
+        if ((rawData == null || force) && File.Exists(RawFileName))
         {
             rawData = File.ReadAllBytes(RawFileName);
             if (rawData.Length > 12)
             {
-                countRawFrame = BitConverter.ToInt32(rawData, 0);
-                int w = BitConverter.ToInt32(rawData, 4);
-                int h = BitConverter.ToInt32(rawData, 8);
-                rawTex = new Texture2D(w, h, TextureFormat.RGB24, false);
-                if (image != null || sprite != null)
-                    rawSprite = Sprite.Create(rawTex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
-                List<byte> list = new List<byte>(rawData);
-                list.RemoveRange(0, 12);
-                rawData = list.ToArray();
-                if (reader != null)
-                    reader.Dispose();
-                if (ms != null)
-                    ms.Dispose();
-                ms = new MemoryStream(rawData);
-                reader = new BinaryReader(ms);
-
-                if (Exists(SequenceTypes.Image) && image == null) image = mainTransform.GetComponent<Image>();
-                if (Exists(SequenceTypes.Sprite) && sprite == null) sprite = mainTransform.GetComponent<SpriteRenderer>();
-                if (Exists(SequenceTypes.Image) && image != null) image.sprite = rawSprite;
-                if (Exists(SequenceTypes.Sprite) && sprite != null) sprite.sprite = rawSprite;
+                _InitRawData();
             } 
         }
+        else if(rawDataAsset != null)
+        {
+            rawData = new byte[rawDataAsset.rawData.Length];
+            Array.Copy(rawDataAsset.rawData, rawData, rawDataAsset.rawData.Length);
+            if (rawData.Length > 12)
+            {
+                if(ms == null || reader == null || force)
+                {
+                    _InitRawData();
+                }
+            }
+        }
+    }
+    void _InitRawData()
+    {
+        countRawFrame = BitConverter.ToInt32(rawData, 0);
+        rawDataInfo = new RawDataInfo[countRawFrame];
+        int w = BitConverter.ToInt32(rawData, 4);
+        int h = BitConverter.ToInt32(rawData, 8);
+        if (rawTex != null)
+            UnityEngine.Object.DestroyImmediate(rawTex);
+        rawTex = new Texture2D(w, h);
+        rawTex.name = "raw texture-" + mainTransform.name;
+        rawSprite = Sprite.Create(rawTex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
+        rawSprite.name = "raw sprite-" + mainTransform.name;
+        List<byte> list = new List<byte>(rawData);
+        list.RemoveRange(0, 12);
+        rawData = list.ToArray();
+
+        int n = 0;
+        int indx = 0;
+        while(n < rawData.Length)
+        {
+            var len = BitConverter.ToInt32(rawData, n);
+            rawDataInfo[indx++] = new RawDataInfo { pos = n + 4, length = len };
+            n += 4 + len;
+        }
+
+        if (reader != null)
+            reader.Dispose();
+        if (ms != null)
+            ms.Dispose();
+        ms = new MemoryStream(rawData);
+        reader = new BinaryReader(ms);
+
+        if (Exists(SequenceTypes.Image) && image == null) image = mainTransform.GetComponent<Image>();
+        if (Exists(SequenceTypes.Sprite) && sprite == null) sprite = mainTransform.GetComponent<SpriteRenderer>();
+        if (Exists(SequenceTypes.Image) && image != null) image.sprite = rawSprite;
+        if (Exists(SequenceTypes.Sprite) && sprite != null) sprite.sprite = rawSprite;
+    }
+
+    public bool ConvertSpritesToRaw(out byte[] rawData)
+    {
+        rawData = null;
+        if (frameAnimation != null && frameAnimation.Length > 0)
+        {
+            using var ms = new MemoryStream();
+            using BinaryWriter writer = new BinaryWriter(ms);
+            try
+            {
+                writer.Write(frameAnimation.Length);
+
+                int w = frameAnimation[0].texture.width;
+                int h = frameAnimation[0].texture.height;
+
+                writer.Write(w);
+                writer.Write(h);
+
+                foreach (var frame in frameAnimation)
+                {
+                    if (frame.texture.isReadable)
+                    {
+                        int _w = frame.texture.width;
+                        int _h = frame.texture.height;
+                        if (_w != w || _h != h)
+                        {
+                            Debug.LogError($"Sprite {frame.name} frames must be one size ({w},{h})");
+                            return false;
+                        }
+                        var rt = RenderTexture.GetTemporary(w, h);
+                        Graphics.Blit(frame.texture, rt);
+                        RenderTexture.active = rt;
+                        Texture2D tex = new Texture2D(w, h);
+                        tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                        tex.Apply();
+                        byte[] data = tex.GetRawTextureData();//asPng ? tex.EncodeToPNG() : tex.EncodeToJPG();
+                        writer.Write(data.Length);
+                        writer.Write(data);
+                        UnityEngine.Object.DestroyImmediate(tex);
+                        RenderTexture.ReleaseTemporary(rt);
+                    }
+                    else
+                    {
+                        Debug.LogError("Sprite texture is not readable!");
+                        return false;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+                return false;
+            }
+
+            rawData = ms.ToArray();
+            return true;
+        }
+        return false;
     }
 
     protected override object GetFrom()
@@ -147,14 +239,15 @@ public class AnimatedSequence : AnimatedBehaviour
                     if (actionFrames.Contains(num))
                         OnActionFrameEvent.Invoke(num);
                 }
-                if (reader.BaseStream.Position + 4 >= reader.BaseStream.Length)
-                    reader.BaseStream.Position = 0;
-                int len = reader.ReadInt32(); // читаем сколько байт надо взять на кадр
-                var bytes = reader.ReadBytes(len);
+
+                var data = rawDataInfo[currentRawIndex];
+
+                reader.BaseStream.Position = data.pos;
+                var bytes = reader.ReadBytes(data.length);
                 rawTex.LoadRawTextureData(bytes);
                 rawTex.Apply();
-                if (reader.BaseStream.Position >= reader.BaseStream.Length)
-                    reader.BaseStream.Position = 0;
+                if (image.sprite != rawSprite)
+                    image.sprite = rawSprite;
             }
             return;
         }
@@ -202,4 +295,10 @@ public class AnimatedSequence : AnimatedBehaviour
     [System.Serializable]
     public class ActionOnFrame : UnityEngine.Events.UnityEvent<int>
     { }
+
+    struct RawDataInfo
+    {
+        public int pos;
+        public int length;
+    }
 }

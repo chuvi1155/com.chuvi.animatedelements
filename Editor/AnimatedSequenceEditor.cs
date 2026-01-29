@@ -1,8 +1,10 @@
-using UnityEngine;
-using UnityEditor;
-using System;
+﻿using System;
 using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
 using UnityEngine.UI;
+using static AnimatedSequence;
 
 public class AnimatedSequenceEditor : AnimatedBehaviourEditor
 {
@@ -12,6 +14,7 @@ public class AnimatedSequenceEditor : AnimatedBehaviourEditor
     SerializedProperty frameAnimation;
     // raw
     SerializedProperty PlayRaw;
+    SerializedProperty rawDataAsset;
     SerializedProperty RawFileName;
 
     SerializedProperty FPS;
@@ -36,6 +39,7 @@ public class AnimatedSequenceEditor : AnimatedBehaviourEditor
         frameAnimation = sp.FindPropertyRelative("frameAnimation");
 
         PlayRaw = sp.FindPropertyRelative("PlayRaw");
+        rawDataAsset = sp.FindPropertyRelative("rawDataAsset");
         RawFileName = sp.FindPropertyRelative("RawFileName");
 
         UseFPS = sp.FindPropertyRelative("UseFPS");
@@ -86,7 +90,26 @@ public class AnimatedSequenceEditor : AnimatedBehaviourEditor
             }
 
             EditorGUILayout.PropertyField(PlayRaw, new GUIContent("PlayRaw"), true);
+            EditorGUILayout.PropertyField(rawDataAsset, new GUIContent("RawDataAsset"), true);
             EditorGUILayout.PropertyField(RawFileName, new GUIContent("RawFileName"), true);
+            if(GUILayout.Button("Convert frames to raw"))
+            {
+                if(ae.Sequence.ConvertSpritesToRaw(out var rawData))
+                {
+                    if (!AssetDatabase.IsValidFolder($"Assets/AnimationRawData/{ae.name}/"))
+                    {
+                        var guid = AssetDatabase.CreateFolder("Assets", "AnimationRawData");
+                        guid = AssetDatabase.CreateFolder("Assets/AnimationRawData", ae.name);
+                    }
+                    var asset = ScriptableObject.CreateInstance<SequencesRawData>();
+                    asset.rawData = rawData;
+                    AssetDatabase.CreateAsset(asset, $"Assets/AnimationRawData/{ae.name}/{ae.name}.asset");
+                    ae.Sequence.rawDataAsset = asset;
+                    EditorUtility.SetDirty(asset);
+                    AssetDatabase.SaveAssets();
+                    AssetDatabase.Refresh();
+                }
+            }
             EditorGUI.indentLevel++;
             EditorGUILayout.PropertyField(actionFrames, new GUIContent("Action Frames"), true);
             EditorGUI.indentLevel--;

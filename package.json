@@ -1,17 +1,13 @@
 {
-	"name": "com.chuvi.animatedelements",
-	"displayName": "AnimatedElements",
-	"version": "1.0.8",
-	"unity": "2018.1",
-	"description": "Simple animation of objects in the scene",
-	"dependencies": {
-	},
-	"author": {
+  "name": "com.chuvi.animatedelements",
+  "displayName": "AnimatedElements",
+  "version": "1.0.9",
+  "unity": "2018.1",
+  "description": "Simple animation of objects in the scene",
+  "author": {
     "name": "Stanislav Blinov",
     "email": "chuvi1155@gmail.com",
     "url": ""
-  }
+  },
+  "_fingerprint": "0bb8761c450bdfa172e630323cfe46801adf5fee"
 }
-
-
-
