@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using System.Collections;
 using System;
 
@@ -147,7 +147,7 @@ public class AnimatedAction : AnimatedBehaviour
         }
         if (Exists(ActionTypes.CustomValueRangeAction))
         {
-            var fval = Mathf.Lerp(FromCustomRangeValue, ToCustomRangeValue, _time);
+            var fval = Mathf.Lerp(FromCustomRangeValue, ToCustomRangeValue, curveValue);
             float nval = AsIntValue ? (int)fval : fval;
             CustomRangeValueAction.Invoke(nval);
             if (ToStringEvent)

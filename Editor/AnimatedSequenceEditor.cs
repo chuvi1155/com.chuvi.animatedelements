@@ -96,16 +96,36 @@ public class AnimatedSequenceEditor : AnimatedBehaviourEditor
             {
                 if(ae.Sequence.ConvertSpritesToRaw(out var rawData))
                 {
+                    if (!AssetDatabase.IsValidFolder($"Assets/StreamingAssets/"))
+                    {
+                        AssetDatabase.CreateFolder("Assets", "StreamingAssets");
+                    }
+                    if (!AssetDatabase.IsValidFolder($"Assets/StreamingAssets/AnimationRawData/"))
+                    {
+                        AssetDatabase.CreateFolder("Assets/StreamingAssets", "AnimationRawData");
+                    }
+                    if (!AssetDatabase.IsValidFolder($"Assets/StreamingAssets/AnimationRawData/{ae.name}/"))
+                    {
+                        AssetDatabase.CreateFolder("Assets/StreamingAssets/AnimationRawData", $"{ae.name}");
+                    }
+                    File.WriteAllBytes($"Assets/StreamingAssets/AnimationRawData/{ae.name}/{ae.name}.raw", rawData);
+                    /*
+                    if (!AssetDatabase.IsValidFolder($"Assets/AnimationRawData/"))
+                    {
+                        AssetDatabase.CreateFolder("Assets", "AnimationRawData");
+                    }
                     if (!AssetDatabase.IsValidFolder($"Assets/AnimationRawData/{ae.name}/"))
                     {
-                        var guid = AssetDatabase.CreateFolder("Assets", "AnimationRawData");
-                        guid = AssetDatabase.CreateFolder("Assets/AnimationRawData", ae.name);
+                        AssetDatabase.CreateFolder("Assets/AnimationRawData", ae.name);
                     }
                     var asset = ScriptableObject.CreateInstance<SequencesRawData>();
                     asset.rawData = rawData;
                     AssetDatabase.CreateAsset(asset, $"Assets/AnimationRawData/{ae.name}/{ae.name}.asset");
                     ae.Sequence.rawDataAsset = asset;
                     EditorUtility.SetDirty(asset);
+                    */
+                    RawFileName.stringValue = $"StreamingAssets/AnimationRawData/{ae.name}/{ae.name}.raw";
+                    PlayRaw.boolValue = true;
                     AssetDatabase.SaveAssets();
                     AssetDatabase.Refresh();
                 }

@@ -1,9 +1,10 @@
-﻿using UnityEngine;
+﻿using System;
 using System.Collections;
-using System;
-using System.IO;
 using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
 using UnityEngine.UI;
+using static SequencesRawData;
 
 [System.Serializable]
 public class AnimatedSequence : AnimatedBehaviour
@@ -36,7 +37,8 @@ public class AnimatedSequence : AnimatedBehaviour
     int currentRawIndex = -1;
     [SerializeField] ActionOnFrame onActionFrameEvent;
 
-    RawDataInfo[] rawDataInfo;
+    SequencesRawData.RawDataInfo[] rawDataInfo;
+    static Dictionary<Transform, Sprite> cachedSprite = new Dictionary<Transform, Sprite>();
 
     public ActionOnFrame OnActionFrameEvent
     {
@@ -89,52 +91,67 @@ public class AnimatedSequence : AnimatedBehaviour
             AnimationTime = frameAnimation.Length / FPS;
     }
 
-    public void InitRawData(bool force = false)
+    public async void InitRawData(bool force = false)
     {
-        if ((rawData == null || force) && File.Exists(RawFileName))
+        if ((rawData == null || force) && !string.IsNullOrEmpty(RawFileName))
         {
-            rawData = File.ReadAllBytes(RawFileName);
+            if (RawFileName.StartsWith("StreamingAssets"))
+            {
+                Debug.LogWarning("Loading raw data from StreamingAssets is not supported in WebGL platform!");
+                rawData = await File.ReadAllBytesAsync(Path.Combine(Application.streamingAssetsPath, RawFileName.Substring("StreamingAssets/".Length)));
+            }
+            else 
+                rawData = await File.ReadAllBytesAsync(RawFileName);
             if (rawData.Length > 12)
             {
-                _InitRawData();
-            } 
-        }
-        else if(rawDataAsset != null)
-        {
-            rawData = new byte[rawDataAsset.rawData.Length];
-            Array.Copy(rawDataAsset.rawData, rawData, rawDataAsset.rawData.Length);
-            if (rawData.Length > 12)
-            {
-                if(ms == null || reader == null || force)
+                countRawFrame = BitConverter.ToInt32(rawData, 0);
+                int w = BitConverter.ToInt32(rawData, 4);
+                int h = BitConverter.ToInt32(rawData, 8); 
+                rawDataInfo = new RawDataInfo[countRawFrame];
+                int n = 12;
+                int indx = 0;
+                while (n < rawData.Length)
                 {
-                    _InitRawData();
+                    var len = BitConverter.ToInt32(rawData, n);
+                    rawDataInfo[indx++] = new RawDataInfo { pos = n + 4, length = len };
+                    n += 4 + len;
+                }
+                _InitRawData(w, h);
+            }
+        }
+        else if (rawDataAsset != null)
+        {
+            rawData = rawDataAsset.rawData;//new byte[rawDataAsset.rawData.Length];
+            rawDataInfo = rawDataAsset.rawDataInfo;
+            countRawFrame = rawDataAsset.rawDataInfo.Length;
+            //Array.Copy(rawDataAsset.rawData, rawData, rawDataAsset.rawData.Length);
+            if (rawData.Length > 12)
+            {
+                if (ms == null || reader == null || force)
+                {
+                    _InitRawData(rawDataAsset.width, rawDataAsset.heigth);
                 }
             }
         }
+        else if(rawData == null)
+            Debug.LogError($"NO SEQUENSE DATA ({RawFileName})", mainTransform);
     }
-    void _InitRawData()
+    void _InitRawData(int w, int h)
     {
-        countRawFrame = BitConverter.ToInt32(rawData, 0);
-        rawDataInfo = new RawDataInfo[countRawFrame];
-        int w = BitConverter.ToInt32(rawData, 4);
-        int h = BitConverter.ToInt32(rawData, 8);
-        if (rawTex != null)
-            UnityEngine.Object.DestroyImmediate(rawTex);
-        rawTex = new Texture2D(w, h);
-        rawTex.name = "raw texture-" + mainTransform.name;
-        rawSprite = Sprite.Create(rawTex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
-        rawSprite.name = "raw sprite-" + mainTransform.name;
-        List<byte> list = new List<byte>(rawData);
-        list.RemoveRange(0, 12);
-        rawData = list.ToArray();
-
-        int n = 0;
-        int indx = 0;
-        while(n < rawData.Length)
+        if (!cachedSprite.ContainsKey(mainTransform))
         {
-            var len = BitConverter.ToInt32(rawData, n);
-            rawDataInfo[indx++] = new RawDataInfo { pos = n + 4, length = len };
-            n += 4 + len;
+            if (rawTex != null)
+                UnityEngine.Object.DestroyImmediate(rawTex);
+            rawTex = new Texture2D(w, h);
+            rawTex.name = "raw texture-" + mainTransform.name;
+            rawSprite = Sprite.Create(rawTex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
+            rawSprite.name = "raw sprite-" + mainTransform.name;
+            cachedSprite.Add(mainTransform, rawSprite);
+        }
+        else
+        {
+            rawSprite = cachedSprite[mainTransform];
+            rawTex = rawSprite.texture;
         }
 
         if (reader != null)
@@ -227,6 +244,7 @@ public class AnimatedSequence : AnimatedBehaviour
         if ((PlayRaw && rawData == null) || (!PlayRaw && (frameAnimation == null || frameAnimation.Length == 0))) return;
         if (PlayRaw)
         {
+            if (reader == null) return;
             int num = (int)(curveValue * (countRawFrame));
             num = Mathf.Clamp(num, 0, countRawFrame - 1);
             if (currentRawIndex != num)
@@ -283,22 +301,22 @@ public class AnimatedSequence : AnimatedBehaviour
 
     public override void Dispose()
     {
-        rawData = null;
+        //rawData = null;
         if (reader != null)
             reader.Dispose();
         if (ms != null)
             ms.Dispose();
         reader = null;
         ms = null;
+
+        if(cachedSprite.ContainsKey(mainTransform) && cachedSprite[mainTransform] != null && cachedSprite[mainTransform].texture != null)
+        {
+            GameObject.DestroyImmediate(cachedSprite[mainTransform].texture);
+            cachedSprite.Remove(mainTransform);
+        }
     }
 
     [System.Serializable]
     public class ActionOnFrame : UnityEngine.Events.UnityEvent<int>
     { }
-
-    struct RawDataInfo
-    {
-        public int pos;
-        public int length;
-    }
 }

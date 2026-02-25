@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEditor;
 using System;
 
@@ -122,7 +122,7 @@ public class AnimatedActionsEditor : AnimatedBehaviourEditor
                 if(!IsOneSelected(AnimatedAction.ActionTypes.CustomValueAction))
                     EditorGUILayout.Space();
                 //EditorGUILayout.HelpBox("The event is triggered every update and returns the value set in field '<b>Max value</b>'.", MessageType.Info);
-                EditorGUILayout.BeginVertical("box");
+                //EditorGUILayout.BeginVertical("box");
                 EditorGUILayout.PropertyField(MaxCustomValue, new GUIContent("Max value"));
                 EditorGUILayout.PropertyField(CustomActionReversed, new GUIContent("Reversed value", "Return inverted value?"));
                 
@@ -131,7 +131,7 @@ public class AnimatedActionsEditor : AnimatedBehaviourEditor
                 EditorGUILayout.PropertyField(CustomValueAction, new GUIContent("Custom value action"));
                 if (ToStringEvent.boolValue)
                     EditorGUILayout.PropertyField(ToStringCustomValueAction, new GUIContent("ToString"));
-                EditorGUILayout.EndVertical();
+                //EditorGUILayout.EndVertical();
             }
             if (Exists(AnimatedAction.ActionTypes.CustomValueRangeAction))
             {
@@ -139,7 +139,7 @@ public class AnimatedActionsEditor : AnimatedBehaviourEditor
                 if (!IsOneSelected(AnimatedAction.ActionTypes.CustomValueRangeAction))
                     EditorGUILayout.Space();
                 //EditorGUILayout.HelpBox("The event is triggered every update and returns the value from range '<b>From value</b>' and '<b>To value</b>'.", MessageType.Info);
-                EditorGUILayout.BeginVertical("box");
+                //EditorGUILayout.BeginVertical("box");
                 EditorGUILayout.PropertyField(FromCustomRangeValue, new GUIContent("From value"));
                 EditorGUILayout.PropertyField(ToCustomRangeValue, new GUIContent("To value"));
                 
@@ -148,7 +148,7 @@ public class AnimatedActionsEditor : AnimatedBehaviourEditor
                 EditorGUILayout.PropertyField(CustomRangeValueAction, new GUIContent("Custom range value action"));
                 if (ToStringEvent.boolValue)
                     EditorGUILayout.PropertyField(ToStringCustomRangeValueAction, new GUIContent("ToString"));
-                EditorGUILayout.EndVertical();
+                //EditorGUILayout.EndVertical();
             }
         }
         EditorGUILayout.EndVertical();
