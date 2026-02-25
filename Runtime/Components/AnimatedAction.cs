@@ -89,8 +89,10 @@ public class AnimatedAction : AnimatedBehaviour
         }
         if (Exists(ActionTypes.CustomValueAction))
         {
-            CustomValueAction.Invoke(MaxCustomValue);
-            if (ToStringEvent) ToStringCustomValueAction.Invoke((AsIntValue ? (int)MaxCustomValue : MaxCustomValue).ToString());
+            float curveValue = curve.Evaluate(1);
+            var val = MaxCustomValue * (CustomActionReversed ? 1f - curveValue : curveValue);
+            CustomValueAction.Invoke(val);
+            if (ToStringEvent) ToStringCustomValueAction.Invoke((AsIntValue ? (int)val : val).ToString());
         }
         if (Exists(ActionTypes.CurvedValueAction))
         {
@@ -99,8 +101,9 @@ public class AnimatedAction : AnimatedBehaviour
         }
         if (Exists(ActionTypes.CustomValueRangeAction))
         {
-            CustomRangeValueAction.Invoke(ToCustomRangeValue);
-            if (ToStringEvent) ToStringCustomRangeValueAction.Invoke((AsIntValue ? (int)ToCustomRangeValue : ToCustomRangeValue).ToString());
+            var fval = Mathf.Lerp(FromCustomRangeValue, ToCustomRangeValue, curve.Evaluate(1));
+            CustomRangeValueAction.Invoke(fval);
+            if (ToStringEvent) ToStringCustomRangeValueAction.Invoke((AsIntValue ? (int)fval : fval).ToString());
         }
         onEnded = false;
     }
