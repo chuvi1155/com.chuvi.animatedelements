@@ -28,14 +28,16 @@ public class AnimatedSequence : AnimatedBehaviour
     public bool UseFPS = true;
     public float FPS = 25;
 
+    [SerializeField] ActionOnFrame onActionFrameEvent;
+
     byte[] rawData = null;
     Texture2D rawTex = null;
     Sprite rawSprite = null;
     int countRawFrame = 0;
-    MemoryStream ms = null;
+    Stream ms = null;
     BinaryReader reader = null;
     int currentRawIndex = -1;
-    [SerializeField] ActionOnFrame onActionFrameEvent;
+    bool isStreamInit = false;
 
     SequencesRawData.RawDataInfo[] rawDataInfo;
     static Dictionary<Transform, Sprite> cachedSprite = new Dictionary<Transform, Sprite>();
@@ -93,38 +95,25 @@ public class AnimatedSequence : AnimatedBehaviour
 
     public async void InitRawData(bool force = false)
     {
+        isStreamInit = false;
+        //var sw = System.Diagnostics.Stopwatch.StartNew();
         if ((rawData == null || force) && !string.IsNullOrEmpty(RawFileName))
         {
+            var filePath = "";
             if (RawFileName.StartsWith("StreamingAssets"))
             {
                 Debug.LogWarning("Loading raw data from StreamingAssets is not supported in WebGL platform!");
-                rawData = await File.ReadAllBytesAsync(Path.Combine(Application.streamingAssetsPath, RawFileName.Substring("StreamingAssets/".Length)));
+                filePath = Path.Combine(Application.streamingAssetsPath, RawFileName.Substring("StreamingAssets/".Length));
             }
-            else 
-                rawData = await File.ReadAllBytesAsync(RawFileName);
-            if (rawData.Length > 12)
-            {
-                countRawFrame = BitConverter.ToInt32(rawData, 0);
-                int w = BitConverter.ToInt32(rawData, 4);
-                int h = BitConverter.ToInt32(rawData, 8); 
-                rawDataInfo = new RawDataInfo[countRawFrame];
-                int n = 12;
-                int indx = 0;
-                while (n < rawData.Length)
-                {
-                    var len = BitConverter.ToInt32(rawData, n);
-                    rawDataInfo[indx++] = new RawDataInfo { pos = n + 4, length = len };
-                    n += 4 + len;
-                }
-                _InitRawData(w, h);
-            }
+            else
+                filePath = RawFileName;
+            _InitRawDataFS(filePath);
         }
         else if (rawDataAsset != null)
         {
-            rawData = rawDataAsset.rawData;//new byte[rawDataAsset.rawData.Length];
+            rawData = rawDataAsset.rawData;
             rawDataInfo = rawDataAsset.rawDataInfo;
             countRawFrame = rawDataAsset.rawDataInfo.Length;
-            //Array.Copy(rawDataAsset.rawData, rawData, rawDataAsset.rawData.Length);
             if (rawData.Length > 12)
             {
                 if (ms == null || reader == null || force)
@@ -135,9 +124,61 @@ public class AnimatedSequence : AnimatedBehaviour
         }
         else if(rawData == null)
             Debug.LogError($"NO SEQUENSE DATA ({RawFileName})", mainTransform);
+
+        //Debug.LogWarning("InitRawData " + sw.Elapsed);
+        //sw.Stop();
+        isStreamInit = true;
     }
+    void _InitRawDataFS(string filePath)
+    {
+        //var sw = System.Diagnostics.Stopwatch.StartNew();
+
+        if (reader != null)
+            reader.Dispose();
+        if (ms != null)
+            ms.Dispose();
+        ms = new FileStream(filePath, FileMode.Open);
+        reader = new BinaryReader(ms);
+
+        countRawFrame = reader.ReadInt32();
+        int w = reader.ReadInt32();
+        int h = reader.ReadInt32(); 
+        rawDataInfo = new RawDataInfo[countRawFrame];
+        int indx = 0;
+        while (reader.BaseStream.Position + 4 < reader.BaseStream.Length)
+        {
+            var len = reader.ReadInt32();
+            rawDataInfo[indx++] = new RawDataInfo { pos = (int)reader.BaseStream.Position, length = len };
+            reader.BaseStream.Position += len;
+        }
+
+        if (!cachedSprite.ContainsKey(mainTransform))
+        {
+            if (rawTex != null)
+                UnityEngine.Object.DestroyImmediate(rawTex);
+            rawTex = new Texture2D(w, h);
+            rawTex.name = "raw texture-" + mainTransform.name;
+            rawSprite = Sprite.Create(rawTex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
+            rawSprite.name = "raw sprite-" + mainTransform.name;
+            cachedSprite.Add(mainTransform, rawSprite);
+        }
+        else
+        {
+            rawSprite = cachedSprite[mainTransform];
+            rawTex = rawSprite.texture;
+        }
+
+        if (Exists(SequenceTypes.Image) && image == null) image = mainTransform.GetComponent<Image>();
+        if (Exists(SequenceTypes.Sprite) && sprite == null) sprite = mainTransform.GetComponent<SpriteRenderer>();
+        if (Exists(SequenceTypes.Image) && image != null) image.sprite = rawSprite;
+        if (Exists(SequenceTypes.Sprite) && sprite != null) sprite.sprite = rawSprite;
+        //Debug.LogWarning("_InitRawData " + sw.Elapsed);
+        //sw.Stop();
+    }
+
     void _InitRawData(int w, int h)
     {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         if (!cachedSprite.ContainsKey(mainTransform))
         {
             if (rawTex != null)
@@ -165,6 +206,8 @@ public class AnimatedSequence : AnimatedBehaviour
         if (Exists(SequenceTypes.Sprite) && sprite == null) sprite = mainTransform.GetComponent<SpriteRenderer>();
         if (Exists(SequenceTypes.Image) && image != null) image.sprite = rawSprite;
         if (Exists(SequenceTypes.Sprite) && sprite != null) sprite.sprite = rawSprite;
+        Debug.LogWarning("_InitRawData " + sw.Elapsed);
+        sw.Stop();
     }
 
     public bool ConvertSpritesToRaw(out byte[] rawData)
@@ -240,15 +283,28 @@ public class AnimatedSequence : AnimatedBehaviour
     {
         if (Exists(SequenceTypes.Image) && image == null) image = mainTransform.GetComponent<Image>();
         if (Exists(SequenceTypes.Sprite) && sprite == null) sprite = mainTransform.GetComponent<SpriteRenderer>();
-        if (image == null && sprite == null) return;
-        if ((PlayRaw && rawData == null) || (!PlayRaw && (frameAnimation == null || frameAnimation.Length == 0))) return;
+        if (image == null && sprite == null)
+        {
+            t = 0;
+            return;
+        }
+        if (!PlayRaw && (frameAnimation == null || frameAnimation.Length == 0))
+        {
+            t = 0;
+            return;
+        }
         if (PlayRaw)
         {
-            if (reader == null) return;
+            if (reader == null || !isStreamInit)
+            {
+                t = 0;
+                return;
+            }
             int num = (int)(curveValue * (countRawFrame));
             num = Mathf.Clamp(num, 0, countRawFrame - 1);
             if (currentRawIndex != num)
             {
+                //Debug.Log(num);
                 currentRawIndex = num;
                 if (actionFrames.Count == 0)
                     OnActionFrameEvent.Invoke(num);
