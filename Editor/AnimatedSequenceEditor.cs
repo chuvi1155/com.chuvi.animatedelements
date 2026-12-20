@@ -226,10 +226,17 @@ public class AnimatedSequenceEditor : AnimatedBehaviourEditor
             if (Target != null)
             {
                 List<Sprite> list = new List<Sprite>();
-                foreach (var item in Selection.instanceIDs)
+#if UNITY_6000_7
+                foreach (var item in Selection.entityIds)
                 {
                     list.Add(AssetDatabase.LoadAssetAtPath<Sprite>(AssetDatabase.GetAssetPath(item)));
                 }
+#else
+                foreach (var item in Selection.instanceIDs)
+                {
+                    list.Add(AssetDatabase.LoadAssetAtPath<Sprite>(AssetDatabase.GetAssetPath(item)));
+                } 
+#endif
                 list.Sort((a, b) => { return a.name.CompareTo(b.name); });
                 Target.Sequence.frameAnimation = list.ToArray();
 
