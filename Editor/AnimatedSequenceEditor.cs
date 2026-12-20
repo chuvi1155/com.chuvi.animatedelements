@@ -1,10 +1,8 @@
-﻿using System;
-using System.Collections.Generic;
-using System.IO;
-using UnityEditor;
 using UnityEngine;
+using UnityEditor;
+using System;
+using System.Collections.Generic;
 using UnityEngine.UI;
-using static AnimatedSequence;
 
 public class AnimatedSequenceEditor : AnimatedBehaviourEditor
 {
@@ -14,7 +12,6 @@ public class AnimatedSequenceEditor : AnimatedBehaviourEditor
     SerializedProperty frameAnimation;
     // raw
     SerializedProperty PlayRaw;
-    SerializedProperty rawDataAsset;
     SerializedProperty RawFileName;
 
     SerializedProperty FPS;
@@ -39,7 +36,6 @@ public class AnimatedSequenceEditor : AnimatedBehaviourEditor
         frameAnimation = sp.FindPropertyRelative("frameAnimation");
 
         PlayRaw = sp.FindPropertyRelative("PlayRaw");
-        rawDataAsset = sp.FindPropertyRelative("rawDataAsset");
         RawFileName = sp.FindPropertyRelative("RawFileName");
 
         UseFPS = sp.FindPropertyRelative("UseFPS");
@@ -90,46 +86,7 @@ public class AnimatedSequenceEditor : AnimatedBehaviourEditor
             }
 
             EditorGUILayout.PropertyField(PlayRaw, new GUIContent("PlayRaw"), true);
-            EditorGUILayout.PropertyField(rawDataAsset, new GUIContent("RawDataAsset"), true);
             EditorGUILayout.PropertyField(RawFileName, new GUIContent("RawFileName"), true);
-            if(GUILayout.Button("Convert frames to raw"))
-            {
-                if(ae.Sequence.ConvertSpritesToRaw(out var rawData))
-                {
-                    if (!AssetDatabase.IsValidFolder($"Assets/StreamingAssets/"))
-                    {
-                        AssetDatabase.CreateFolder("Assets", "StreamingAssets");
-                    }
-                    if (!AssetDatabase.IsValidFolder($"Assets/StreamingAssets/AnimationRawData/"))
-                    {
-                        AssetDatabase.CreateFolder("Assets/StreamingAssets", "AnimationRawData");
-                    }
-                    if (!AssetDatabase.IsValidFolder($"Assets/StreamingAssets/AnimationRawData/{ae.name}/"))
-                    {
-                        AssetDatabase.CreateFolder("Assets/StreamingAssets/AnimationRawData", $"{ae.name}");
-                    }
-                    File.WriteAllBytes($"Assets/StreamingAssets/AnimationRawData/{ae.name}/{ae.name}.raw", rawData);
-                    /*
-                    if (!AssetDatabase.IsValidFolder($"Assets/AnimationRawData/"))
-                    {
-                        AssetDatabase.CreateFolder("Assets", "AnimationRawData");
-                    }
-                    if (!AssetDatabase.IsValidFolder($"Assets/AnimationRawData/{ae.name}/"))
-                    {
-                        AssetDatabase.CreateFolder("Assets/AnimationRawData", ae.name);
-                    }
-                    var asset = ScriptableObject.CreateInstance<SequencesRawData>();
-                    asset.rawData = rawData;
-                    AssetDatabase.CreateAsset(asset, $"Assets/AnimationRawData/{ae.name}/{ae.name}.asset");
-                    ae.Sequence.rawDataAsset = asset;
-                    EditorUtility.SetDirty(asset);
-                    */
-                    RawFileName.stringValue = $"StreamingAssets/AnimationRawData/{ae.name}/{ae.name}.raw";
-                    PlayRaw.boolValue = true;
-                    AssetDatabase.SaveAssets();
-                    AssetDatabase.Refresh();
-                }
-            }
             EditorGUI.indentLevel++;
             EditorGUILayout.PropertyField(actionFrames, new GUIContent("Action Frames"), true);
             EditorGUI.indentLevel--;
@@ -226,10 +183,17 @@ public class AnimatedSequenceEditor : AnimatedBehaviourEditor
             if (Target != null)
             {
                 List<Sprite> list = new List<Sprite>();
-                foreach (var item in Selection.instanceIDs)
+#if UNITY_6000_7
+                foreach (var item in Selection.entityIds)
                 {
                     list.Add(AssetDatabase.LoadAssetAtPath<Sprite>(AssetDatabase.GetAssetPath(item)));
                 }
+#else
+                foreach (var item in Selection.instanceIDs)
+                {
+                    list.Add(AssetDatabase.LoadAssetAtPath<Sprite>(AssetDatabase.GetAssetPath(item)));
+                } 
+#endif
                 list.Sort((a, b) => { return a.name.CompareTo(b.name); });
                 Target.Sequence.frameAnimation = list.ToArray();
 
